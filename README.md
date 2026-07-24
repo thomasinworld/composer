@@ -53,8 +53,13 @@ More coming — the structure is built for one-server-plus-one-skill per site.
    drive"*. The `ace-music` skill kicks in, reads the matching style pack,
    and drives `generate_song` through the draft → refine → extend loop.
 
-Working inside this repo directly also works — `.mcp.json` here already
-registers the server, and `.claude/skills` links to `skills/`.
+Working inside this repo directly also works:
+
+- `.mcp.json` registers the server for clients that use the shared MCP
+  project format.
+- `.codex/config.toml` registers the server for Codex. Trust the project and
+  start a new task after cloning so Codex loads the project-local server.
+- `.claude/skills` links to `skills/`.
 
 ### Using the skills globally
 

@@ -1,0 +1,6 @@
+[mcp_servers.ace-music]
+command = "python3"
+args = ["src/ace_music/server.py"]
+cwd = "."
+startup_timeout_sec = 10
+tool_timeout_sec = 180

@@ -10,13 +10,28 @@ This skill drives the **ace-music MCP server** (composer repo,
 at acemusic.ai. It generates complete songs — structure, instruments, vocals,
 lyrics in 50+ languages — from 10 seconds up to 10 minutes.
 
-If the `ace-music` MCP tools are not available in the session, tell the user
-to add the server to their project's `.mcp.json`:
+If the `ace-music` MCP tools are not available in the session, use the
+project-local config for the user's client.
+
+For Codex, add `.codex/config.toml`:
+
+```toml
+[mcp_servers.ace-music]
+command = "python3"
+args = ["/path/to/composer/src/ace_music/server.py"]
+startup_timeout_sec = 10
+tool_timeout_sec = 180
+```
+
+For clients that support the shared MCP project format, add `.mcp.json`:
 
 ```json
 {"mcpServers": {"ace-music": {"command": "python3",
   "args": ["/path/to/composer/src/ace_music/server.py"]}}}
 ```
+
+Start a new task after changing MCP configuration so the client loads the
+server and exposes its tools.
 
 ## The tools
 
