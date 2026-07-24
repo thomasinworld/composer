@@ -1,0 +1,81 @@
+# composer — agent guide
+
+composer is a collection of **MCP servers + agent skills for AI creative
+tools**. Every integration is a pair: a server that exposes a creative
+service's API as MCP tools, and a skill that teaches an agent how to prompt
+that service well.
+
+This file is the canonical agent instructions. `CLAUDE.md` symlinks here;
+`.claude/skills` symlinks to `skills/`; `opencode.json` points at the same
+places. Keep it that way — one source of truth, every agent runtime reads it.
+
+## Layout
+
+```
+src/<integration>/server.py   — stdio MCP server (Python 3.9+, stdlib ONLY)
+skills/<integration>/SKILL.md — the prompting skill for that service
+skills/<integration>/references/  — deep material (style packs, guides)
+.mcp.json                     — registers every server for this repo
+```
+
+Current integrations: **ace-music** (song generation via the hosted
+ACE-Step 1.5 at acemusic.ai).
+
+## Hard rules
+
+- **Servers stay dependency-free.** Python 3.9+ stdlib only — users clone and
+  run, no pip, no build. Optional deps (like mutagen for ID3 tags) must be
+  guarded with try/except ImportError.
+- **stdout is sacred.** MCP servers speak newline-delimited JSON-RPC on
+  stdout. Never print there — log to stderr.
+- **Never commit secrets.** API keys live in `.env` (gitignored);
+  `.env.example` documents the names. Servers read `.env` from the server
+  dir, the repo root, and the client project's cwd, and accept both
+  lowercase and UPPERCASE env names.
+- **Skills and servers must agree.** Tool names, parameter names, and ranges
+  in `skills/<x>/` must exactly match the server's tool registry. If you
+  change one, change the other in the same commit.
+
+## Adding an integration
+
+1. Copy the JSON-RPC scaffolding from `src/ace_music/server.py` (everything
+   below the "JSON-RPC over stdio" divider is reusable as-is). Swap the tool
+   registry, handlers, and API client.
+2. Write `skills/<name>/SKILL.md`: frontmatter `name` + a trigger-rich
+   `description`, then tool reference, prompting craft, iteration workflow.
+   Deep material goes in `references/` and gets pointed to from SKILL.md.
+3. Register the server in `.mcp.json` and add a row to README's table.
+
+## Testing
+
+Run the whole suite (stdlib unittest, no deps, no API key needed):
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+Three layers, all enforced by CI (`.github/workflows/ci.yml`, macOS+Linux,
+Python 3.9 and 3.13):
+- `test_server_unit.py` — helpers, validation, and **payload fidelity**: the
+  exact request body sent to the ACE API, mocked at the urllib layer.
+- `test_server_protocol.py` — spawns the real server over stdio and checks
+  MCP framing, handshake, error contracts, and stdout purity.
+- `test_skills_sync.py` — parses every skill file and style pack and validates
+  tool names, params, ranges, and ready-to-run JSON against the server's tool
+  registry. **If you touch a tool schema or a skill, this is what keeps them
+  honest.** CI also fails if a `.env` is ever tracked.
+
+Manual handshake without an API key (should print two JSON lines and exit
+clean):
+
+```sh
+printf '%s\n%s\n%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+  | python3 src/ace_music/server.py
+```
+
+Real generation calls hit the live API and take 30–120s — fine to run one
+short (~15s duration) test when verifying changes, but don't burn quota in
+loops.

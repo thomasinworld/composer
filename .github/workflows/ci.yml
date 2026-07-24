@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ['3.9', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile all servers
+        run: python -m compileall src
+      - name: Run test suite
+        run: python -m unittest discover -s tests -v
+
+  no-secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No .env files tracked
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$'; then
+            echo "::error::A .env file is committed — remove it and rotate the key"
+            exit 1
+          fi
+      - name: No filled-in keys in examples
+        run: |
+          bad=$(grep -rInE '^[a-zA-Z_]*(api_key|secret|token)[a-zA-Z_]*=..+' \
+            --include='*.example' . || true)
+          if [ -n "$bad" ]; then
+            echo "::error::.env.example contains a value: $bad"
+            exit 1
+          fi

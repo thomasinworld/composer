@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ace-music": {
+      "command": "python3",
+      "args": ["src/ace_music/server.py"]
+    }
+  }
+}
