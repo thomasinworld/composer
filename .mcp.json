@@ -2,11 +2,21 @@
   "mcpServers": {
     "ace-music": {
       "command": "python3",
-      "args": ["src/ace_music/server.py"]
+      "args": [
+        "src/ace_music/server.py"
+      ]
     },
     "suno": {
       "command": "python3",
-      "args": ["src/suno/server.py"]
+      "args": [
+        "src/suno/server.py"
+      ]
+    },
+    "mixdesk": {
+      "command": "python3",
+      "args": [
+        "src/mixdesk/server.py"
+      ]
     }
   }
 }
