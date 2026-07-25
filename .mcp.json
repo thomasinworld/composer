@@ -17,6 +17,18 @@
       "args": [
         "src/mixdesk/server.py"
       ]
+    },
+    "elevenlabs-music": {
+      "command": "python3",
+      "args": [
+        "src/elevenlabs_music/server.py"
+      ]
+    },
+    "replicate": {
+      "command": "python3",
+      "args": [
+        "src/replicate/server.py"
+      ]
     }
   }
 }

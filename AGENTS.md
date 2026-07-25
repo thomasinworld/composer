@@ -24,6 +24,19 @@ Current integrations:
 - **suno** — Suno song generation. Suno has no public first-party API, so the
   server targets the community gateway schema shared by api.sunoapi.org and
   api.kie.ai; `suno_base_url` swaps between them.
+- **elevenlabs-music** — Eleven Music. First-party API, licensed training data,
+  and composition plans: per-section duration, styles, and lyrics. Prose
+  prompts, not tag stacks.
+- **replicate** — a *router*, not a single service. One key fronts YuE,
+  ACE-Step, MusicGen, Stable Audio, Riffusion, MiniMax, and Demucs. Slugs are
+  stored without version hashes so `/v1/models/{owner}/{name}/predictions`
+  always runs the latest and the registry cannot rot.
+- **mixdesk** — local analysis and mixing. No key, no network. Pure-stdlib DSP;
+  ffmpeg is optional and only decodes what the `wave` module cannot.
+
+`skills/studio/` is a skill with no server: it orchestrates the others for
+multi-model work. Its sync test loads *every* server and fails if the skill
+names a tool none of them provide.
 
 `ROADMAP.md` lists candidate integrations, with API shape and licensing notes.
 
@@ -41,6 +54,15 @@ Current integrations:
 - **Skills and servers must agree.** Tool names, parameter names, and ranges
   in `skills/<x>/` must exactly match the server's tool registry. If you
   change one, change the other in the same commit.
+- **Validate before spending a call.** Anything that costs money or time —
+  a generation, a render — must reject bad arguments *before* the request goes
+  out. Both suno and elevenlabs-music shipped bugs where an unusable output
+  filename was only caught after the audio was already paid for; the tests now
+  assert no HTTP call happens on a validation failure.
+- **mixdesk claims must be measurable.** It asserts things about audio, so its
+  tests synthesise signals with known tempo, key, loudness, and peak and check
+  the analysers recover them. Don't add an analyser without a ground-truth
+  test — every DSP bug found so far was silent and plausible-looking.
 
 ## Adding an integration
 
@@ -66,17 +88,25 @@ python3 -m unittest discover -s tests -v
 
 Three layers per integration, all enforced by CI
 (`.github/workflows/ci.yml`, macOS+Linux, Python 3.9 and 3.13):
-- `test_server_unit.py` / `test_suno_unit.py` — helpers, validation, and
-  **payload fidelity**: the exact request body sent to the API, mocked at the
-  urllib layer.
-- `test_server_protocol.py` / `test_suno_protocol.py` — spawns the real server
-  over stdio and checks MCP framing, handshake, error contracts, and stdout
-  purity. Every case must fail before any network I/O.
-- `test_skills_sync.py` / `test_suno_skills_sync.py` — parses every skill file
-  and style pack and validates tool names, params, ranges, model values, and
-  ready-to-run JSON against the server's tool registry. **If you touch a tool
-  schema or a skill, this is what keeps them honest.** CI also fails if a
-  `.env` is ever tracked.
+
+- `*_unit.py` — helpers, validation, and **payload fidelity**: the exact
+  request body sent to the API, mocked at the urllib layer. mixdesk's is
+  different by necessity — it has no API, so it synthesises audio with known
+  properties and checks the analysers against ground truth.
+- `*_protocol.py` — spawns the real server over stdio and checks MCP framing,
+  handshake, error contracts, and stdout purity. Every case must fail before
+  any network I/O; the protocol tests assert the error text does *not* mention
+  the API key, which is how they prove validation ran first.
+- `*_skills_sync.py` — parses every skill file and style pack and validates
+  tool names, params, ranges, model values, licences, and ready-to-run JSON
+  against the server's tool registry. **If you touch a tool schema or a skill,
+  this is what keeps them honest.** `test_studio_skills_sync.py` goes further
+  and checks a skill against *every* server at once. CI also fails if a `.env`
+  is ever tracked.
+
+The elevenlabs and replicate protocol suites are generated from one template
+(they differ only in tool set, key env name, and validation cases) — if you
+edit one, keep the other in step.
 
 Manual handshake without an API key (should print two JSON lines and exit
 clean):
@@ -86,8 +116,11 @@ printf '%s\n%s\n%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}' \
   '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-  | python3 src/ace_music/server.py    # or src/suno/server.py
+  | python3 src/ace_music/server.py    # or any other src/*/server.py
 ```
+
+mixdesk needs no key at all, so it can be driven end to end from the shell —
+the protocol tests do exactly that against a synthesised WAV.
 
 Real generation calls hit the live API and take 30–120s — fine to run one
 short (~15s duration) test when verifying changes, but don't burn quota in
