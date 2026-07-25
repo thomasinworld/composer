@@ -18,8 +18,14 @@ skills/<integration>/references/  — deep material (style packs, guides)
 .mcp.json                     — registers every server for this repo
 ```
 
-Current integrations: **ace-music** (song generation via the hosted
-ACE-Step 1.5 at acemusic.ai).
+Current integrations:
+
+- **ace-music** — song generation via the hosted ACE-Step 1.5 at acemusic.ai.
+- **suno** — Suno song generation. Suno has no public first-party API, so the
+  server targets the community gateway schema shared by api.sunoapi.org and
+  api.kie.ai; `suno_base_url` swaps between them.
+
+`ROADMAP.md` lists candidate integrations, with API shape and licensing notes.
 
 ## Hard rules
 
@@ -45,6 +51,10 @@ ACE-Step 1.5 at acemusic.ai).
    `description`, then tool reference, prompting craft, iteration workflow.
    Deep material goes in `references/` and gets pointed to from SKILL.md.
 3. Register the server in `.mcp.json` and add a row to README's table.
+4. Add the three test layers as `tests/test_<name>_unit.py`,
+   `tests/test_<name>_protocol.py`, `tests/test_<name>_skills_sync.py`.
+   `helpers.load_server("<dir>")` imports a server module by its `src/` folder
+   name.
 
 ## Testing
 
@@ -54,16 +64,19 @@ Run the whole suite (stdlib unittest, no deps, no API key needed):
 python3 -m unittest discover -s tests -v
 ```
 
-Three layers, all enforced by CI (`.github/workflows/ci.yml`, macOS+Linux,
-Python 3.9 and 3.13):
-- `test_server_unit.py` — helpers, validation, and **payload fidelity**: the
-  exact request body sent to the ACE API, mocked at the urllib layer.
-- `test_server_protocol.py` — spawns the real server over stdio and checks
-  MCP framing, handshake, error contracts, and stdout purity.
-- `test_skills_sync.py` — parses every skill file and style pack and validates
-  tool names, params, ranges, and ready-to-run JSON against the server's tool
-  registry. **If you touch a tool schema or a skill, this is what keeps them
-  honest.** CI also fails if a `.env` is ever tracked.
+Three layers per integration, all enforced by CI
+(`.github/workflows/ci.yml`, macOS+Linux, Python 3.9 and 3.13):
+- `test_server_unit.py` / `test_suno_unit.py` — helpers, validation, and
+  **payload fidelity**: the exact request body sent to the API, mocked at the
+  urllib layer.
+- `test_server_protocol.py` / `test_suno_protocol.py` — spawns the real server
+  over stdio and checks MCP framing, handshake, error contracts, and stdout
+  purity. Every case must fail before any network I/O.
+- `test_skills_sync.py` / `test_suno_skills_sync.py` — parses every skill file
+  and style pack and validates tool names, params, ranges, model values, and
+  ready-to-run JSON against the server's tool registry. **If you touch a tool
+  schema or a skill, this is what keeps them honest.** CI also fails if a
+  `.env` is ever tracked.
 
 Manual handshake without an API key (should print two JSON lines and exit
 clean):
@@ -73,7 +86,7 @@ printf '%s\n%s\n%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}' \
   '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-  | python3 src/ace_music/server.py
+  | python3 src/ace_music/server.py    # or src/suno/server.py
 ```
 
 Real generation calls hit the live API and take 30–120s — fine to run one

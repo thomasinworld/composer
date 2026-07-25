@@ -20,8 +20,10 @@ stdio — no `pip install`, no build step. Clone and point your client at them.
 | Integration | What it does | Server | Skill |
 |-------------|--------------|--------|-------|
 | **ace-music** | Full song generation (vocals, lyrics, instrumentals, 10s–10min) via the free hosted [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) at [acemusic.ai](https://acemusic.ai) | `src/ace_music/server.py` | `skills/ace-music/` |
+| **suno** | Suno song generation — custom-mode style tags, structured lyrics, two takes per call, extends, lyrics-only drafts | `src/suno/server.py` | `skills/suno/` |
 
-More coming — the structure is built for one-server-plus-one-skill per site.
+More coming — see [ROADMAP.md](ROADMAP.md) for the candidate list. The
+structure is built for one-server-plus-one-skill per service.
 
 ## Quickstart (ace-music)
 
@@ -54,7 +56,42 @@ More coming — the structure is built for one-server-plus-one-skill per site.
    and drives `generate_song` through the draft → refine → extend loop.
 
 Working inside this repo directly also works — `.mcp.json` here already
-registers the server, and `.claude/skills` links to `skills/`.
+registers the servers, and `.claude/skills` links to `skills/`.
+
+## Quickstart (suno)
+
+Suno has no public first-party developer API — as of mid-2026 it's
+partner-only and undocumented. This server speaks the community gateway
+schema that [sunoapi.org](https://sunoapi.org) and [kie.ai](https://kie.ai)
+both implement, so a key from either works.
+
+1. Get a gateway key and put it in your `.env`:
+
+   ```env
+   suno_api_key=your_key_here
+   # suno_base_url=https://api.kie.ai   # if you signed up there instead
+   ```
+
+2. Register the server:
+
+   ```json
+   {
+     "mcpServers": {
+       "suno": {
+         "command": "python3",
+         "args": ["/path/to/composer/src/suno/server.py"]
+       }
+     }
+   }
+   ```
+
+3. Ask for a song: *"write me a defiant pop anthem about quitting a job I
+   hated"*. The `suno` skill reads the matching style pack, writes the style
+   tag stack and structure-tagged lyrics, and drives `generate_song`.
+
+Every call returns two takes, each with a `clip_id` — hand the better one to
+`extend_song` to grow it past the first minute. Long renders can run with
+`wait: false` and be collected later with `get_song_task`.
 
 ### Using the skills globally
 
@@ -63,6 +100,7 @@ this repo), link them into your user-level skills directory:
 
 ```sh
 ln -s /path/to/composer/skills/ace-music ~/.claude/skills/ace-music
+ln -s /path/to/composer/skills/suno ~/.claude/skills/suno
 ```
 
 ## Layout
@@ -70,13 +108,18 @@ ln -s /path/to/composer/skills/ace-music ~/.claude/skills/ace-music
 ```
 composer/
 ├── src/                 # MCP servers, one folder per integration
-│   └── ace_music/server.py
+│   ├── ace_music/server.py
+│   └── suno/server.py
 ├── skills/              # agent skills, one folder per integration
-│   └── ace-music/
-│       ├── SKILL.md     # prompting craft + tool workflow
-│       └── references/styles/   # per-genre style packs
+│   ├── ace-music/
+│   │   ├── SKILL.md     # prompting craft + tool workflow
+│   │   └── references/styles/   # per-genre style packs
+│   └── suno/
+│       ├── SKILL.md
+│       └── references/  # style field, lyrics/tags, models, style packs
 ├── .claude/skills -> ../skills  # Claude Code skill discovery
 ├── .mcp.json            # registers the servers for this repo
+├── ROADMAP.md           # candidate integrations
 └── .env.example
 ```
 
@@ -100,6 +143,11 @@ tool registry — skills can't drift from the MCP.
 2. `skills/<name>/SKILL.md` — when to trigger, tool reference, prompting
    craft, iteration loop. Put deep material in `references/`.
 3. Add the server to `.mcp.json` and a row to the table above.
+4. Add `tests/test_<name>_*.py` — unit, protocol, and skills-sync, mirroring
+   the existing pairs.
+
+[ROADMAP.md](ROADMAP.md) lists the services and open-weight models queued up
+next, with notes on API shape and licensing.
 
 ## License
 
